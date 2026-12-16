@@ -89,7 +89,7 @@ bash ./install/install.sh
 
 ```bash
 cd openidea-jsp-lsp
-npm pack                 # 生成 openidea-jsp-lsp-0.2.0.tgz
+npm pack                 # 生成 openidea-jsp-lsp-0.3.0.tgz
 npm publish              # 需要 npm 账号；当前包名未被占用
 ```
 
@@ -116,7 +116,7 @@ openidea-jsp-lsp --version
 适用：不想用 npm、也不想跑脚本的用户。
 
 1. 在 GitHub Release 上传：
-   - `openidea-jsp-lsp-0.2.0.zip`（`server.js`、`lib/`、`package.json`、`README`）
+   - `openidea-jsp-lsp-0.3.0.zip`（`server.js`、`lib/`、`package.json`、`README`）
    - `SHA256SUMS`
 2. 用户解压到任意目录。
 3. 按方案 A 在 OpenIDEA 里 Add Language Server，command 指 `node`，arguments 指解压目录的 `server.js --stdio`。

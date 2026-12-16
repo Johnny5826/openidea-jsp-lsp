@@ -9,7 +9,7 @@ A local, dependency-free Node.js language server for `.jsp`, `.jspf`, `.tag` and
 - Model attributes from Spring `model.addAttribute`, `request/session.setAttribute`, `mv.addObject`, `map.put`, `@ModelAttribute` and `@SessionAttributes`.
 - JSTL `fn:` functions and `c:forEach` element types.
 - JSP includes, taglibs, `tagdir` tags and `jsp:useBean` navigation.
-- JavaScript functions in inline `<script>` and referenced `<script src="...">` files: hover, definition, completion and signature help.
+- JavaScript functions in inline `<script>`, referenced `<script src="...">` files, `on*` event attributes (`onclick`, `onLoad`, ...) and `href="javascript:..."`: hover, definition, completion and signature help. `<%=basePath%>` script paths and legacy `WebRoot` projects resolve against the web root; duplicate global functions prefer the last-loaded definition.
 - External Java sources from Maven `*-sources.jar` and the JDK `src.zip`.
 - Completion, signature help, document symbols, document links, folding, diagnostics and workspace symbols.
 

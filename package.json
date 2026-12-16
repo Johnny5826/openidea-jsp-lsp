@@ -1,7 +1,7 @@
 {
   "name": "openidea-jsp-lsp",
-  "version": "0.2.0",
-  "description": "JSP language server for OpenIDEA: Java/EL and inline JavaScript navigation, hover, completion, signature help and diagnostics.",
+  "version": "0.3.0",
+  "description": "JSP language server for OpenIDEA: Java/EL and inline/handler JavaScript navigation, hover, completion, signature help and diagnostics.",
   "keywords": [
     "openidea",
     "jsp",

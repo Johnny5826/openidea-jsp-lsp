@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 
-VERSION="0.2.0"
+VERSION="0.3.0"
 STAMP="$(date +%Y%m%d_%H%M%S)"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SOURCE="${SOURCE:-$(cd "$SCRIPT_DIR/.." && pwd)}"

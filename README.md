@@ -58,8 +58,9 @@ OpenIDEA 官方支持的做法是：在配置目录的 `languages/` 放一个**�
 
 ### JavaScript（JSP `<script>`）
 
-- 内联 `<script>` 和 `<script src="...">` 引入的 JS 文件都会索引函数、变量、类。
+- 内联 `<script>` 和 `<script src="...">` 引入的 JS 文件都会索引函数、变量、类；`onclick`/`onLoad` 等 `on*` 事件属性和 `href="javascript:..."` 中的方法也可悬停/跳转。
 - `calculateTotal()`、`showDialog()` 等函数可悬停看签名/JSDoc、Ctrl+B 跳到定义（例如 `app.js:42`）。
+- `<script src="<%=basePath%>...">` 等带表达式前缀的路径会按 web 根目录（含 legacy `WebRoot`）解析；同名全局函数按脚本加载顺序取后加载的定义。
 - 支持 `function name(...)`、`var/let/const name = function(...)`、箭头函数、`class`。
 - 对未被当前 JSP 直接引入的 JS 文件，回退到全工程 JS 函数索引（后台建立，约 1–2 秒）。
 - 属性访问（`obj.method()`）暂不做对象类型推断；`window.method()` 可按全局函数解析。
@@ -77,7 +78,7 @@ OpenIDEA 官方支持的做法是：在配置目录的 `languages/` 放一个**�
 
 - 未闭合的 `<%`、`<%=`、`<%!`、`${`、`<%--`。
 - 找不到的静态 include 目标。
-- 未声明的标签库前缀（Info 级别；本工程有 33 处历史 `s:` 页面，不会污染错误）。
+- 未声明的标签库前缀（Info 级别，不会污染错误）。
 - 文档大纲：include、taglib、import、`<%!` 方法/字段、form/table/section/iframe、标题、script/link。
 - 文档链接：include、jsp:include/forward、page import、本地 script/link 资源。
 - 折叠：JSP 注释/脚本/指令、成对标签、多行 EL。
@@ -212,7 +213,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\install\uninstall.ps1 -RemoveSer
 openidea-jsp-lsp/
   README.md                 本文件
   docs/
-    RELEASE-NOTES-0.2.0.md  本版本发行说明
+    RELEASE-NOTES-0.3.0.md  本版本发行说明
+    RELEASE-NOTES-0.2.0.md  历史版本发行说明
     DISTRIBUTION.md         分发方式与让别人使用的方案
   server.js                 LSP 入口（stdio）
   package.json
