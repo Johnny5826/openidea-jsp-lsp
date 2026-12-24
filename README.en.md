@@ -11,6 +11,8 @@ A local, dependency-free Node.js language server for `.jsp`, `.jspf`, `.tag` and
 - JSP includes, taglibs, `tagdir` tags and `jsp:useBean` navigation.
 - JavaScript functions in inline `<script>`, referenced `<script src="...">` files, `on*` event attributes (`onclick`, `onLoad`, ...) and `href="javascript:..."`: hover, definition, completion and signature help. `<%=basePath%>` script paths and legacy `WebRoot` projects resolve against the web root; duplicate global functions prefer the last-loaded definition.
 - External Java sources from Maven `*-sources.jar` and the JDK `src.zip`.
+- Classpath bytecode without sources, discovered in this order (first FQN wins): explicit classpath (`--classpath`, `JSPLSP_CLASSPATH`, `initializationOptions.classpath`) → web root `WEB-INF/classes` and `WEB-INF/lib/*.jar` → build / IDE metadata (`pom.xml` dependencies from the Maven local repository, Eclipse `.classpath`, IntelliJ `.iml` + `.idea/libraries`, Ant `build.xml` filesets / pathelements / `javac destdir`) → a bounded workspace `*.jar` scan (`--no-classpath-scan` disables it) → JDK (`jmods` on 9+, `rt.jar` on 8). Generic signatures, supertypes and implicit objects like `request` are parsed from bytecode. Hover shows the signature; definition opens a read-only `Name.class` signature view, or the real source when a `*-sources.jar` sits next to the jar.
+- The Maven local repository follows OpenIDEA's project Maven settings: `--maven-repo` / `MAVEN_REPO` → `<root>/.openidea/settings.toml` `[languages.java.maven]` (`localRepository`, or `userSettings` settings.xml `<localRepository>`, or `home/conf/settings.xml`) → `<root>/.mvn/maven.config` (`-Dmaven.repo.local=` or `-s <settings.xml>`) → global OpenIDEA settings (`~/.openidea/config/settings.toml` on the server, `~/.config/ai.l0ng.openidea/settings.toml` / `%APPDATA%\ai.l0ng.openidea\settings.toml` on the desktop, or `$OPENIDEA_CONFIG_DIR`) → `~/.m2/settings.xml` → `~/.m2/repository`. Gradle dependencies are not resolved automatically; pass `--classpath`.
 - Completion, signature help, document symbols, document links, folding, diagnostics and workspace symbols.
 
 ## Requirements
@@ -61,7 +63,7 @@ See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for GitHub Releases, npm, OpenI
 
 - Heuristic Java/JS analysis, not a compiler.
 - No formatting, rename, find references or code actions.
-- No network access; the server reads local project files, Maven sources and JDK sources only.
+- No network access; the server reads local project files, the local Maven repository (binary jars and sources) and JDK classes/sources only.
 
 ## License
 

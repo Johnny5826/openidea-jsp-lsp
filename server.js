@@ -22,10 +22,16 @@ function parseArgs(argv) {
     else if (a === '--cache') opts.cacheDir = argv[++i];
     else if (a === '--log-file') opts.logFile = argv[++i];
     else if (a === '--log-level') opts.logLevel = argv[++i];
+    else if (a === '--classpath') opts.classpath = argv[++i].split(path.delimiter).filter(Boolean);
+    else if (a === '--jdk-home') opts.jdkHome = argv[++i];
+    else if (a === '--no-classpath-scan') opts.scanWorkspace = false;
     else if (a === '--index-check') opts.indexCheck = argv[++i];
     else if (a === '--status') opts.status = true;
     else if (a === '--version' || a === '-v') opts.version = true;
     else if (a === '--help' || a === '-h') opts.help = true;
+  }
+  if (!opts.classpath && process.env.JSPLSP_CLASSPATH) {
+    opts.classpath = process.env.JSPLSP_CLASSPATH.split(path.delimiter).filter(Boolean);
   }
   return opts;
 }
@@ -34,8 +40,11 @@ function printHelp() {
   process.stdout.write(`openidea-jsp-lsp ${VERSION}\n\n` +
     'Usage: node server.js --stdio [options]\n\n' +
     '  --root <dir>         Project root (otherwise from LSP initialize)\n' +
-    '  --maven-repo <dir>   Local Maven repository for source jars\n' +
+    '  --maven-repo <dir>   Local Maven repository (default: OpenIDEA project Maven settings, then ~/.m2)\n' +
     '  --jdk-src <zip>      JDK src.zip for JDK sources\n' +
+    '  --jdk-home <dir>     JDK home for jmods / rt.jar (otherwise detected)\n' +
+    '  --classpath <dirs>   Extra classpath entries: jars or class dirs, path-separator separated\n' +
+    '  --no-classpath-scan  Do not scan the workspace for jars\n' +
     '  --cache <dir>        Cache for extracted external sources\n' +
     '  --log-file <file>    Write logs to a file\n' +
     '  --log-level <level>  error|warn|info|debug|trace\n' +
@@ -85,7 +94,10 @@ function main() {
       logger,
       mavenRepo: opts.mavenRepo,
       jdkSrc: opts.jdkSrc,
-      cacheDir: opts.cacheDir
+      cacheDir: opts.cacheDir,
+      classpath: opts.classpath,
+      jdkHome: opts.jdkHome,
+      scanWorkspace: opts.scanWorkspace
     });
     const t0 = Date.now();
     ws.project.scan();
@@ -102,9 +114,15 @@ function main() {
         logger.warn('jsp check failed', f, e.message);
       }
     }
+    try {
+      ws.classpath.ensureIndex();
+    } catch (_) {}
     process.stdout.write(JSON.stringify({
       ms: Date.now() - t0,
       java: ws.index.stats,
+      classpath: ws.classpath.stats,
+      mavenRepo: ws.mavenRepo,
+      mavenRepoSource: ws.mavenRepoSource,
       attributes: ws.project.attributes.length,
       stringLiterals: ws.project.stringLiterals ? ws.project.stringLiterals.size : 0,
       jsp: { files: jspCount, elExpressions: elCount, syntaxErrors: jspErrors }
@@ -123,7 +141,10 @@ function main() {
       logger,
       mavenRepo: io.mavenRepo || opts.mavenRepo,
       jdkSrc: io.jdkSrc || opts.jdkSrc,
-      cacheDir: io.cacheDir || opts.cacheDir
+      cacheDir: io.cacheDir || opts.cacheDir,
+      classpath: io.classpath || opts.classpath,
+      jdkHome: io.jdkHome || opts.jdkHome,
+      scanWorkspace: io.scanWorkspace !== undefined ? io.scanWorkspace !== false : opts.scanWorkspace !== false
     });
     logger.info('initialize', { roots, pid: process.pid, node: process.version });
     return {
@@ -137,7 +158,10 @@ function main() {
         documentLinkProvider: { resolveProvider: false },
         workspaceSymbolProvider: true,
         foldingRangeProvider: true,
-        workspace: { workspaceFolders: { supported: true, changeNotifications: true } }
+        workspace: {
+          workspaceFolders: { supported: true, changeNotifications: true },
+          textDocumentContent: { schemes: ['jspclass'] }
+        }
       },
       serverInfo: { name: 'openidea-jsp-lsp', version: VERSION }
     };
@@ -266,13 +290,23 @@ function main() {
     return features.workspaceSymbols(workspace, params.query || '');
   });
 
+  connection.onRequest('workspace/textDocumentContent', async params => {
+    if (!params || !params.uri || !workspace) return null;
+    const text = workspace.stubForUri(params.uri);
+    return text ? { text } : null;
+  });
+
   connection.onRequest('workspace/executeCommand', async params => {
     await ensureReady();
     if (params.command === 'openidea-jsp-lsp.status') {
+      try { workspace.classpath.ensureIndex(); } catch (_) {}
       return {
         ready: workspace.ready,
         roots: workspace.roots,
         java: workspace.index.stats,
+        classpath: workspace.classpath.stats,
+        mavenRepo: workspace.mavenRepo,
+        mavenRepoSource: workspace.mavenRepoSource,
         attributes: workspace.project.attributes.length,
         version: VERSION
       };
