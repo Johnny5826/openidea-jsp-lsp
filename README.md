@@ -45,7 +45,7 @@ OpenIDEA 官方支持的做法是：在配置目录的 `languages/` 放一个**�
 - **模型属性**：扫描 Java 源码中的 `model.addAttribute`、`request/session/application.setAttribute`、`mv.addObject`、`map.put`、`@ModelAttribute`、`@SessionAttributes`，建立“属性名 → 类型”的全局索引。例如 `${account.name}`、`${order.total}`、`${form.title}`。
 - **类型推断**：局部变量声明、方法参数、`new Foo()`、方法返回值、泛型 `List<Foo>` / `Map<String,Foo>`、三元表达式、强制转换。
 - **外部类**：自动索引本地 Maven 仓库里的 `*-sources.jar` 和 JDK `src.zip`；悬停 servlet/JSTL/Spring 方法时显示真实签名和 Javadoc，跳转时把源码解压到缓存后打开。
-- **classpath 字节码类（无源码）**：自动索引 Web 根下 `WEB-INF/classes` 的 `.class`、`WEB-INF/lib/*.jar` 与 JDK `jmods`（含泛型签名、继承/实现、隐式对象 `request`/`response`/`session` 等）。悬停显示签名，跳转打开 `Name.class` 只读签名视图；jar 旁有同名 `*-sources.jar` 时优先打开真实源码。
+- **classpath 字节码类（无源码）**：按以下顺序自动发现类（同 FQN 先到先得，均解析 `.class` 字节码的泛型签名、继承/实现、隐式对象 `request`/`response`/`session` 等）：显式 classpath（`--classpath`、环境变量 `JSPLSP_CLASSPATH`、`initializationOptions.classpath`）→ Web 根 `WEB-INF/classes` 与 `WEB-INF/lib/*.jar` → 构建/IDE 元数据（`pom.xml` 依赖 + Maven 本地仓库、Eclipse `.classpath`、IntelliJ `.iml` + `.idea/libraries`、Ant `build.xml` 的 `fileset`/`pathelement`/`javac destdir`）→ 工作区 `*.jar` 兜底扫描（有上限，可 `--no-classpath-scan` 关闭）→ JDK（9+ `jmods`，8 `rt.jar`）。悬停显示签名，跳转打开 `Name.class` 只读签名视图；jar 旁有同名 `*-sources.jar` 时优先打开真实源码。
 - **Map 键**：`${map.key}`、`${requestScope.account}`、`${param.id}` 悬停显示 Map 键和值类型；跳转列出 Java 中同名字符串字面量的位置。
 
 ### JSP / 标签库
@@ -149,6 +149,29 @@ install-hint = "Install Node.js 20+ and openidea-jsp-lsp, or run install.ps1 aga
 
 修改 `jsp.toml` 后必须重启 OpenIDEA。也可以在 **Settings → Languages & Frameworks → Language Servers** 里改这个服务器的可执行文件、参数、初始化参数。
 
+### classpath 与 Maven 仓库
+
+classpath 自动发现见上文“功能”，无需配置即可覆盖 exploded webapp（`WEB-INF/lib`、`WEB-INF/classes`）、Maven（`pom.xml` + 本地仓库）、Eclipse/IntelliJ/Ant 工程。相关选项（均可省略，走自动发现）：
+
+| 选项 / 环境变量 | 说明 |
+| --- | --- |
+| `--classpath <dirs>` / `JSPLSP_CLASSPATH` | 额外 classpath：jar 或 class 目录，用系统路径分隔符分隔（Linux/macOS `:`，Windows `;`） |
+| `--maven-repo <dir>` / `MAVEN_REPO` / `M2_REPO` | 强制指定 Maven 本地仓库 |
+| `--jdk-home <dir>` | 指定 JDK 目录（读取 `jmods/` 或 `jre/lib/rt.jar`） |
+| `--jdk-src <zip>` / `JDK_SRC` | 指定 JDK `src.zip`（优先于字节码签名） |
+| `--no-classpath-scan` | 关闭工作区 `*.jar` 兜底扫描（`initializationOptions.scanWorkspace: false` 等效） |
+
+Maven 本地仓库按以下顺序动态解析，**跟随 OpenIDEA 当前项目的 Maven 配置**：
+
+1. `--maven-repo` / `MAVEN_REPO` / `M2_REPO` / `initializationOptions.mavenRepo`
+2. 项目 `<root>/.openidea/settings.toml` 的 `[languages.java.maven]`：`localRepository`，或 `userSettings` 指向的 settings.xml 里的 `<localRepository>`，或 `home/conf/settings.xml`
+3. 项目 `<root>/.mvn/maven.config` 的 `-Dmaven.repo.local=` 或 `-s <settings.xml>`（读其 `<localRepository>`）
+4. 全局 OpenIDEA 设置的同名配置：服务端 `~/.openidea/config/settings.toml`（或 `$OPENIDEA_SERVER_HOME/config/settings.toml`），桌面端 `~/.config/ai.l0ng.openidea/settings.toml` / `%APPDATA%\ai.l0ng.openidea\settings.toml`，或 `$OPENIDEA_CONFIG_DIR/settings.toml`
+5. `~/.m2/settings.xml` 的 `<localRepository>`
+6. 默认 `~/.m2/repository`
+
+`pom.xml` 的直接依赖和传递依赖（深度 ≤ 2，从依赖的 `.pom` 读取）都会从该仓库索引；Gradle 依赖暂不自动解析，可用 `--classpath` 指定。
+
 ## 自检命令
 
 ```bash
@@ -235,8 +258,9 @@ openidea-jsp-lsp/
     js-index.js             JS 文件索引与全工程回退
     features.js             hover/definition/completion/...
     external.js             Maven/JDK 源码索引与解压
+    maven.js                Maven 本地仓库动态解析（OpenIDEA 项目设置 → settings.xml → ~/.m2）与 pom 依赖
     classfile.js            .class 字节码解析（常量池/描述符/泛型签名/继承）
-    classpath.js            WEB-INF/classes、WEB-INF/lib JAR、JDK jmods 索引与签名文档
+    classpath.js            classpath 自动发现（WEB-INF、pom/.classpath/.iml/build.xml、工作区 jar 扫描、JDK jmods/rt.jar）与签名文档
     zip.js                  ZIP 读取（无第三方库）
     jstl.js                 JSTL 标签/属性/函数文档
     text.js / logger.js     位置换算与日志

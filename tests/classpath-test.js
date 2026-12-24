@@ -1,21 +1,40 @@
 'use strict';
 
-// Classpath indexing: classes that only exist as bytecode (.class in
-// WEB-INF/classes, jars in WEB-INF/lib) resolve for hover, completion and
-// definition; definitions open a read-only `jspclass:` signature document.
+// Classpath indexing: classes that only exist as bytecode resolve for hover,
+// completion and definition, from the web root (WEB-INF/classes, WEB-INF/lib),
+// build / IDE metadata (pom.xml + Maven repository, .classpath, .iml +
+// .idea/libraries, build.xml), a workspace jar scan, and the JDK.
+// Definitions open a read-only `jspclass:` signature document.
 
 const assert = require('assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
-const { parseClassFile } = require('../lib/classfile');
-const { ClasspathIndex, findWebappRoots, virtualPathFor } = require('../lib/classpath');
 const { LineMap } = require('../lib/text');
+const { parseClassFile } = require('../lib/classfile');
+const {
+  ClasspathIndex,
+  findWebappRoots,
+  discoverMetadata,
+  eclipseEntries,
+  antBuildEntries,
+  ideaModuleEntries,
+  scanWorkspaceJars,
+  virtualPathFor
+} = require('../lib/classpath');
+const { resolveMavenRepo, pomDependencyJars, parsePom } = require('../lib/maven');
 
-const fixture = path.join(__dirname, 'fixtures', 'classpath', 'WebApp');
-const classFile = path.join(fixture, 'WEB-INF', 'classes', 'example', 'Greeter.class');
-const jsp = path.join(fixture, 'greet.jsp');
+const fixtures = path.join(__dirname, 'fixtures', 'classpath');
+const webapp = path.join(fixtures, 'WebApp');
+const m2 = path.join(fixtures, 'm2');
+const jsp = path.join(webapp, 'greet.jsp');
+const classFile = path.join(webapp, 'WEB-INF', 'classes', 'example', 'Greeter.class');
+
+function tmpDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
 
 // ---------------------------------------------------------------- class file parsing
 {
@@ -40,15 +59,147 @@ const jsp = path.join(fixture, 'greet.jsp');
   assert.strictEqual(parsed.file.text, '');
 }
 
+// ---------------------------------------------------------------- metadata readers
+{
+  assert.deepStrictEqual(
+    findWebappRoots([fixtures]).map(r => path.resolve(r)),
+    [path.resolve(webapp)],
+    'web root found below the project root'
+  );
+  // deep nested web root: root/a/b/c/webapp/WEB-INF/lib
+  const deep = tmpDir('jsplsp-deep-');
+  fs.mkdirSync(path.join(deep, 'a', 'b', 'c', 'webapp', 'WEB-INF', 'lib'), { recursive: true });
+  assert.deepStrictEqual(
+    findWebappRoots([deep]).map(r => path.relative(deep, r).replace(/\\/g, '/')),
+    ['a/b/c/webapp']
+  );
+  fs.rmSync(deep, { recursive: true, force: true });
+
+  const eclipse = eclipseEntries(path.join(fixtures, '.classpath'), fixtures);
+  assert.deepStrictEqual(eclipse.jars.map(p => path.basename(p)), ['eclipse.jar']);
+  assert.deepStrictEqual(eclipse.classDirs.map(p => path.basename(p)), ['eclipse-out']);
+
+  const ant = antBuildEntries(path.join(fixtures, 'build.xml'));
+  assert.deepStrictEqual(ant.jars.map(p => path.basename(p)), ['ant.jar']);
+
+  const idea = ideaModuleEntries(path.join(fixtures, 'project.iml'), fixtures, m2);
+  assert.deepStrictEqual(idea.jars.map(p => path.basename(p)), ['idea.jar']);
+
+  // pom.xml: ${property} version, test scope dropped, transitive dep from the dependency's .pom
+  const parsedPom = parsePom(fs.readFileSync(path.join(fixtures, 'pom.xml'), 'utf8'));
+  assert.deepStrictEqual(parsedPom.dependencies.map(d => `${d.groupId}:${d.artifactId}:${d.version}`), ['com.acme:tool:1.0']);
+  const pomJars = pomDependencyJars(path.join(fixtures, 'pom.xml'), m2);
+  assert.deepStrictEqual(pomJars.jars.map(p => path.basename(p)).sort(), ['base-1.0.jar', 'tool-1.0.jar']);
+
+  const meta = discoverMetadata([fixtures], m2);
+  assert.deepStrictEqual(Array.from(meta.mavenJars).map(p => path.basename(p)).sort(), ['base-1.0.jar', 'tool-1.0.jar']);
+  const metaNames = Array.from(meta.jars).map(p => path.basename(p)).sort();
+  for (const name of ['ant.jar', 'eclipse.jar', 'idea.jar', 'base-1.0.jar', 'tool-1.0.jar']) {
+    assert.ok(metaNames.includes(name), 'metadata jar ' + name);
+  }
+  assert.ok(!metaNames.includes('extra.jar'), 'lib/extra.jar is not referenced by metadata');
+  assert.ok(Array.from(meta.classDirs).some(d => path.basename(d) === 'eclipse-out'), 'Eclipse output directory');
+
+  const scanned = scanWorkspaceJars([fixtures]).map(p => path.basename(p));
+  assert.ok(scanned.includes('extra.jar'), 'workspace scan finds jars outside WEB-INF/lib');
+}
+
+// ---------------------------------------------------------------- dynamic Maven repository
+{
+  // OpenIDEA project settings: <project>/.openidea/settings.toml
+  //   [languages.java.maven] userSettings = "…/settings.xml"
+  // and that settings.xml has <localRepository>.
+  const proj = tmpDir('jsplsp-proj-');
+  const settingsXml = path.join(proj, 'settings.xml');
+  fs.writeFileSync(settingsXml, `<settings><localRepository>${m2.replace(/\\/g, '/')}</localRepository></settings>`);
+  fs.mkdirSync(path.join(proj, '.openidea'), { recursive: true });
+  fs.writeFileSync(
+    path.join(proj, '.openidea', 'settings.toml'),
+    `[languages.java.maven]\nhome = "/nonexistent/maven"\nuserSettings = "${settingsXml.replace(/\\/g, '/')}"\n`
+  );
+  let resolved = resolveMavenRepo({ roots: [proj] });
+  assert.strictEqual(resolved.repo, path.resolve(m2));
+  assert.strictEqual(resolved.source, 'openidea');
+
+  // explicit option wins over the project settings
+  const other = tmpDir('jsplsp-other-');
+  resolved = resolveMavenRepo({ roots: [proj], explicit: other });
+  assert.strictEqual(resolved.repo, path.resolve(other));
+  assert.strictEqual(resolved.source, 'explicit');
+
+  // global OpenIDEA settings file
+  const serverHome = tmpDir('jsplsp-openidea-');
+  const globalXml = path.join(serverHome, 'global-settings.xml');
+  fs.writeFileSync(globalXml, `<settings><localRepository>${m2.replace(/\\/g, '/')}</localRepository></settings>`);
+  fs.mkdirSync(path.join(serverHome, 'config'), { recursive: true });
+  fs.writeFileSync(
+    path.join(serverHome, 'config', 'settings.toml'),
+    `[languages.java.maven]\nuserSettings = "${globalXml.replace(/\\/g, '/')}"\n`
+  );
+  const prevHome = process.env.OPENIDEA_SERVER_HOME;
+  process.env.OPENIDEA_SERVER_HOME = serverHome;
+  try {
+    const empty = tmpDir('jsplsp-empty-');
+    resolved = resolveMavenRepo({ roots: [empty] });
+    assert.strictEqual(resolved.repo, path.resolve(m2));
+    assert.strictEqual(resolved.source, 'openidea');
+    fs.rmSync(empty, { recursive: true, force: true });
+  } finally {
+    if (prevHome === undefined) delete process.env.OPENIDEA_SERVER_HOME;
+    else process.env.OPENIDEA_SERVER_HOME = prevHome;
+  }
+
+  // .mvn/maven.config -Dmaven.repo.local
+  const mvnProj = tmpDir('jsplsp-mvn-');
+  fs.mkdirSync(path.join(mvnProj, '.mvn'), { recursive: true });
+  fs.writeFileSync(path.join(mvnProj, '.mvn', 'maven.config'), `-Dmaven.repo.local=${m2.replace(/\\/g, '/')}\n`);
+  resolved = resolveMavenRepo({ roots: [mvnProj] });
+  assert.strictEqual(resolved.repo, path.resolve(m2));
+  assert.strictEqual(resolved.source, 'maven.config');
+
+  // .mvn/maven.config -s <settings.xml> (repository comes from the settings file)
+  const mvnProj2 = tmpDir('jsplsp-mvn2-');
+  const altSettings = path.join(mvnProj2, 'settings.xml');
+  fs.writeFileSync(altSettings, `<settings><localRepository>${m2.replace(/\\/g, '/')}</localRepository></settings>`);
+  fs.mkdirSync(path.join(mvnProj2, '.mvn'), { recursive: true });
+  fs.writeFileSync(path.join(mvnProj2, '.mvn', 'maven.config'), `-s ${altSettings.replace(/\\/g, '/')}\n`);
+  resolved = resolveMavenRepo({ roots: [mvnProj2] });
+  assert.strictEqual(resolved.repo, path.resolve(m2));
+  assert.strictEqual(resolved.source, 'maven.config');
+
+  for (const d of [proj, other, serverHome, mvnProj, mvnProj2]) fs.rmSync(d, { recursive: true, force: true });
+}
+
 // ---------------------------------------------------------------- classpath index
 {
-  const roots = findWebappRoots([fixture]);
-  assert.deepStrictEqual(roots.map(r => path.resolve(r)), [path.resolve(fixture)]);
-  const cp = new ClasspathIndex({ roots: [fixture] });
+  // metadata only (no workspace scan): every metadata source is indexed, lib/extra.jar is not
+  const noScan = new ClasspathIndex({ roots: [fixtures], mavenRepo: m2, scanWorkspace: false });
+  noScan.ensureIndex();
+  for (const fqn of [
+    'example.Greeter', // WEB-INF/classes
+    'example.Widget', // WEB-INF/lib/widget.jar
+    'example.EclipseThing', // .classpath
+    'example.EclipseOut', // .classpath output directory
+    'example.AntThing', // build.xml fileset
+    'example.IdeaThing', // project.iml + .idea/libraries
+    'example.MavenTool', // pom.xml dependency
+    'example.MavenBase' // transitive dependency from tool-1.0.pom
+  ]) {
+    assert.ok(noScan.has(fqn), fqn + ' is indexed without workspace scanning');
+  }
+  assert.ok(!noScan.has('example.Extra'), 'lib/extra.jar is only reached by the workspace scan');
+  assert.strictEqual(noScan.stats.mavenJars, 2);
+  assert.strictEqual(noScan.stats.scannedJars, 0);
+
+  // default: the workspace jar scan adds jars outside WEB-INF/lib
+  const cp = new ClasspathIndex({ roots: [fixtures], mavenRepo: m2 });
   cp.ensureIndex();
-  assert.ok(cp.has('example.Greeter'), 'class from WEB-INF/classes');
-  assert.ok(cp.has('example.Widget'), 'class from a WEB-INF/lib jar');
-  assert.ok(cp.has('example.WidgetUtils'), 'second class from the same jar');
+  assert.ok(cp.has('example.Extra'), 'example.Extra from lib/extra.jar');
+  assert.ok(cp.stats.scannedJars >= 1);
+  assert.ok(cp.stats.metadataJars >= 3, 'Eclipse + IntelliJ + Ant jars');
+  assert.strictEqual(cp.mavenRepo, path.resolve(m2));
+  assert.strictEqual(cp.mavenRepoSource, 'explicit');
+
   const widget = cp.resolve('example.Widget');
   assert.ok(widget && widget.decl && widget.decl.fqn === 'example.Widget');
   assert.ok(widget.decl.methods.some(m => m.name === 'bump'));
@@ -154,36 +305,46 @@ function firstLocation(result) {
 async function run() {
   const client = new Client(path.join(__dirname, '..', 'server.js'), ['--stdio']);
   try {
-    const rootUri = pathToFileURL(fixture).href;
+    const rootUri = pathToFileURL(fixtures).href;
     const init = await client.request('initialize', {
       processId: process.pid,
       rootUri,
       workspaceFolders: [{ uri: rootUri, name: 'classpath-fixture' }],
       capabilities: {},
-      initializationOptions: {}
+      initializationOptions: { mavenRepo: m2 }
     });
     const schemes = (init.capabilities.workspace.textDocumentContent || {}).schemes || [];
     assert.ok(schemes.includes('jspclass'), 'server advertises the jspclass content scheme');
     client.notify('initialized', {});
     const status = await client.waitReady();
-    assert.ok(status.classpath && status.classpath.jars >= 1 && status.classpath.dirClasses >= 1, 'classpath was indexed');
+    assert.ok(status.classpath && status.classpath.jars >= 4 && status.classpath.dirClasses >= 1, 'classpath was indexed');
+    assert.ok(status.classpath.mavenJars >= 2, 'Maven dependencies were indexed from the configured repository');
+    assert.ok(status.classpath.metadataJars >= 3, 'Eclipse / IntelliJ / Ant jars were indexed');
+    assert.ok(status.classpath.scannedJars >= 1, 'workspace jars were scanned');
+    assert.strictEqual(status.mavenRepo, path.resolve(m2));
 
     const text = fs.readFileSync(jsp, 'utf8');
     const uri = pathToFileURL(jsp).href;
     client.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'jsp', version: 1, text } });
 
-    // Class in the WEB-INF/classes directory, used in a scriptlet.
-    const greeterPos = positionOf(text, 'Greeter greeter', 2);
-    const greeterDef = firstLocation(await client.request('textDocument/definition', { textDocument: { uri }, position: greeterPos }));
-    assert.ok(greeterDef, 'definition of Greeter');
-    assert.strictEqual(greeterDef.uri, virtualPathFor('example.Greeter'));
+    const definitions = [
+      ['Greeter greeter', 'example/Greeter.class', 'class from WEB-INF/classes'],
+      ['Widget.create()', 'example/Widget.class', 'class from a WEB-INF/lib jar, inside a <%! … %> block'],
+      ['Extra.tag()', 'example/Extra.class', 'class from a workspace-scanned lib jar'],
+      ['EclipseThing.tag()', 'example/EclipseThing.class', 'class from .classpath'],
+      ['AntThing.tag()', 'example/AntThing.class', 'class from build.xml'],
+      ['IdeaThing.tag()', 'example/IdeaThing.class', 'class from .iml + .idea/libraries'],
+      ['MavenTool.tag()', 'example/MavenTool.class', 'direct pom.xml dependency from the Maven repository'],
+      ['MavenBase.tag()', 'example/MavenBase.class', 'transitive pom.xml dependency']
+    ];
+    for (const [needle, target, why] of definitions) {
+      const pos = positionOf(text, needle, Math.min(1, needle.length - 1));
+      const def = firstLocation(await client.request('textDocument/definition', { textDocument: { uri }, position: pos }));
+      assert.ok(def, 'definition of ' + needle + ' (' + why + ')');
+      assert.strictEqual(def.uri, virtualPathFor(target.replace(/\//g, '.').replace(/\.class$/, '')), why);
+    }
 
-    // Class in a WEB-INF/lib jar, used inside a <%! … %> declaration block.
     const widgetPos = positionOf(text, 'Widget.create()', 1);
-    const widgetDef = firstLocation(await client.request('textDocument/definition', { textDocument: { uri }, position: widgetPos }));
-    assert.ok(widgetDef, 'definition of Widget inside a declaration block');
-    assert.strictEqual(widgetDef.uri, virtualPathFor('example.Widget'));
-
     const widgetHover = await client.request('textDocument/hover', { textDocument: { uri }, position: widgetPos });
     assert.ok(widgetHover && /class example\.Widget/.test(widgetHover.contents.value), 'hover of Widget');
 
