@@ -22,6 +22,8 @@ function parseArgs(argv) {
     else if (a === '--cache') opts.cacheDir = argv[++i];
     else if (a === '--log-file') opts.logFile = argv[++i];
     else if (a === '--log-level') opts.logLevel = argv[++i];
+    else if (a === '--classpath') opts.classpath = argv[++i].split(path.delimiter).filter(Boolean);
+    else if (a === '--jdk-home') opts.jdkHome = argv[++i];
     else if (a === '--index-check') opts.indexCheck = argv[++i];
     else if (a === '--status') opts.status = true;
     else if (a === '--version' || a === '-v') opts.version = true;
@@ -123,7 +125,9 @@ function main() {
       logger,
       mavenRepo: io.mavenRepo || opts.mavenRepo,
       jdkSrc: io.jdkSrc || opts.jdkSrc,
-      cacheDir: io.cacheDir || opts.cacheDir
+      cacheDir: io.cacheDir || opts.cacheDir,
+      classpath: io.classpath || opts.classpath,
+      jdkHome: io.jdkHome || opts.jdkHome
     });
     logger.info('initialize', { roots, pid: process.pid, node: process.version });
     return {
@@ -137,7 +141,10 @@ function main() {
         documentLinkProvider: { resolveProvider: false },
         workspaceSymbolProvider: true,
         foldingRangeProvider: true,
-        workspace: { workspaceFolders: { supported: true, changeNotifications: true } }
+        workspace: {
+          workspaceFolders: { supported: true, changeNotifications: true },
+          textDocumentContent: { schemes: ['jspclass'] }
+        }
       },
       serverInfo: { name: 'openidea-jsp-lsp', version: VERSION }
     };
@@ -266,13 +273,21 @@ function main() {
     return features.workspaceSymbols(workspace, params.query || '');
   });
 
+  connection.onRequest('workspace/textDocumentContent', async params => {
+    if (!params || !params.uri || !workspace) return null;
+    const text = workspace.stubForUri(params.uri);
+    return text ? { text } : null;
+  });
+
   connection.onRequest('workspace/executeCommand', async params => {
     await ensureReady();
     if (params.command === 'openidea-jsp-lsp.status') {
+      try { workspace.classpath.ensureIndex(); } catch (_) {}
       return {
         ready: workspace.ready,
         roots: workspace.roots,
         java: workspace.index.stats,
+        classpath: workspace.classpath.stats,
         attributes: workspace.project.attributes.length,
         version: VERSION
       };

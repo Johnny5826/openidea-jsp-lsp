@@ -27,7 +27,7 @@
   "scripts": {
     "start": "node server.js --stdio",
     "check": "node tests/syntax-check.js",
-    "test": "node tests/syntax-check.js && node tests/parser-test.js && node tests/lsp-client.js"
+    "test": "node tests/syntax-check.js && node tests/parser-test.js && node tests/lsp-client.js && node tests/classpath-test.js"
   },
   "engines": {
     "node": ">=20"

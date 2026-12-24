@@ -11,6 +11,7 @@ A local, dependency-free Node.js language server for `.jsp`, `.jspf`, `.tag` and
 - JSP includes, taglibs, `tagdir` tags and `jsp:useBean` navigation.
 - JavaScript functions in inline `<script>`, referenced `<script src="...">` files, `on*` event attributes (`onclick`, `onLoad`, ...) and `href="javascript:..."`: hover, definition, completion and signature help. `<%=basePath%>` script paths and legacy `WebRoot` projects resolve against the web root; duplicate global functions prefer the last-loaded definition.
 - External Java sources from Maven `*-sources.jar` and the JDK `src.zip`.
+- Classpath bytecode without sources: `.class` files under the web root's `WEB-INF/classes`, jars in `WEB-INF/lib` and the JDK `jmods` are indexed (generic signatures, supertypes, implicit objects like `request`). Hover shows the signature; definition opens a read-only `Name.class` signature view, or the real source when a `*-sources.jar` sits next to the jar.
 - Completion, signature help, document symbols, document links, folding, diagnostics and workspace symbols.
 
 ## Requirements

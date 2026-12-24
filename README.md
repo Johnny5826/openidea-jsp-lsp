@@ -45,6 +45,7 @@ OpenIDEA 官方支持的做法是：在配置目录的 `languages/` 放一个**�
 - **模型属性**：扫描 Java 源码中的 `model.addAttribute`、`request/session/application.setAttribute`、`mv.addObject`、`map.put`、`@ModelAttribute`、`@SessionAttributes`，建立“属性名 → 类型”的全局索引。例如 `${account.name}`、`${order.total}`、`${form.title}`。
 - **类型推断**：局部变量声明、方法参数、`new Foo()`、方法返回值、泛型 `List<Foo>` / `Map<String,Foo>`、三元表达式、强制转换。
 - **外部类**：自动索引本地 Maven 仓库里的 `*-sources.jar` 和 JDK `src.zip`；悬停 servlet/JSTL/Spring 方法时显示真实签名和 Javadoc，跳转时把源码解压到缓存后打开。
+- **classpath 字节码类（无源码）**：自动索引 Web 根下 `WEB-INF/classes` 的 `.class`、`WEB-INF/lib/*.jar` 与 JDK `jmods`（含泛型签名、继承/实现、隐式对象 `request`/`response`/`session` 等）。悬停显示签名，跳转打开 `Name.class` 只读签名视图；jar 旁有同名 `*-sources.jar` 时优先打开真实源码。
 - **Map 键**：`${map.key}`、`${requestScope.account}`、`${param.id}` 悬停显示 Map 键和值类型；跳转列出 Java 中同名字符串字面量的位置。
 
 ### JSP / 标签库
@@ -234,6 +235,8 @@ openidea-jsp-lsp/
     js-index.js             JS 文件索引与全工程回退
     features.js             hover/definition/completion/...
     external.js             Maven/JDK 源码索引与解压
+    classfile.js            .class 字节码解析（常量池/描述符/泛型签名/继承）
+    classpath.js            WEB-INF/classes、WEB-INF/lib JAR、JDK jmods 索引与签名文档
     zip.js                  ZIP 读取（无第三方库）
     jstl.js                 JSTL 标签/属性/函数文档
     text.js / logger.js     位置换算与日志
