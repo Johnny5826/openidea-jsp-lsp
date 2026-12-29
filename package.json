@@ -1,6 +1,6 @@
 {
   "name": "openidea-jsp-lsp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "JSP language server for OpenIDEA: Java/EL and inline/handler JavaScript navigation, hover, completion, signature help and diagnostics.",
   "keywords": [
     "openidea",
@@ -27,7 +27,7 @@
   "scripts": {
     "start": "node server.js --stdio",
     "check": "node tests/syntax-check.js",
-    "test": "node tests/syntax-check.js && node tests/parser-test.js && node tests/lsp-client.js"
+    "test": "node tests/syntax-check.js && node tests/parser-test.js && node tests/css-test.js && node tests/lsp-client.js"
   },
   "engines": {
     "node": ">=20"

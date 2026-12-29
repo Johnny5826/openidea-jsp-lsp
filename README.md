@@ -1,6 +1,6 @@
 # OpenIDEA JSP Language Server
 
-给 OpenIDEA 的 `.jsp` / `.jspf` / `.tag` / `.tagx` 文件补上语言服务：**悬停看详情、Ctrl+B/Ctrl+单击跳转、补全、签名帮助、诊断、大纲、文档链接、折叠**。
+给 OpenIDEA 的 `.jsp` / `.jspf` / `.tag` / `.tagx` 文件补上语言服务：**悬停看详情、Ctrl+B/Ctrl+单击跳转、补全、签名帮助、诊断、大纲、文档链接、折叠**，包括 HTML `class` 属性到 CSS 类定义的跳转。
 
 本目录同时是安装包和源码目录。语言服务器用 Node.js 编写，**不依赖任何 npm 包**，通过 LSP stdio 与 OpenIDEA 通信。
 
@@ -65,6 +65,14 @@ OpenIDEA 官方支持的做法是：在配置目录的 `languages/` 放一个**�
 - 对未被当前 JSP 直接引入的 JS 文件，回退到全工程 JS 函数索引（后台建立，约 1–2 秒）。
 - 属性访问（`obj.method()`）暂不做对象类型推断；`window.method()` 可按全局函数解析。
 
+### HTML `class` 属性 → CSS 类
+
+- `<div class="bg-blue weui-header">` 中每个字面量 class 名都支持悬停（显示对应 CSS 规则片段）和 `Ctrl+B` / `Ctrl+单击` 跳转，直接定位到 CSS 选择器中的类名位置。
+- CSS 来源：当前页和 include 文件中的 `<style>` 块、`<link rel="stylesheet" href="...">` 引用的样式表，以及 CSS 中的 `@import` 链。
+- 样式表路径支持相对路径、`/` 开头路径、`<%=basePath%>` 和 `${pageContext.request.contextPath}` 前缀。
+- 当前页样式表中找不到时，回退到全工程 `.css` / `.scss` / `.less` 样式表索引（跳过 `target`、`node_modules` 等构建目录）。
+- 含 EL/JSP 表达式的动态类名（如 `class="${active}"`、`class="btn ${on}"` 中的 `${on}`）不解析；同一属性中相邻的字面量类名仍可跳转。
+
 ### 补全与签名
 
 - EL：根变量、模型属性、JSTL 函数、`c:forEach` 变量、`fn:` 函数、`.` 后的属性/方法。
@@ -81,6 +89,7 @@ OpenIDEA 官方支持的做法是：在配置目录的 `languages/` 放一个**�
 - 未声明的标签库前缀（Info 级别，不会污染错误）。
 - 文档大纲：include、taglib、import、`<%!` 方法/字段、form/table/section/iframe、标题、script/link。
 - 文档链接：include、jsp:include/forward、page import、本地 script/link 资源。
+- HTML `class` 属性中的 CSS 类名：解析到外部样式表时提供可点击的文档链接；内联 `<style>` 使用转到定义定位到规则。
 - 折叠：JSP 注释/脚本/指令、成对标签、多行 EL。
 
 ## 安装
@@ -206,6 +215,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\install\uninstall.ps1 -RemoveSer
 - EL 函数只内置 JSTL `fn:`；自定义 TLD 函数未加载（标签本身可通过 tagdir 解析）。
 - 不提供格式化、重命名、引用查找、代码操作；这些需要更深层的 Java 语义。
 - 不访问网络，不上传源码；只读本地项目、Maven 仓库、JDK `src.zip`，缓存写在本地。
+- CSS 类导航是静态分析：只覆盖本地样式表中的字面量类选择器，不解析运行时拼接出来的类名或 JS 动态添加的类名。
 
 ## 目录结构
 
@@ -230,6 +240,7 @@ openidea-jsp-lsp/
     jsp-analyze.js          include 合并、page 声明、EL 环境、JSP↔JS 符号
     el.js                   EL 解析器
     el-resolve.js           EL 类型解析（模型属性/Map/作用域）
+    css.js                  HTML class 属性 → CSS 类解析与工程样式表索引
     js.js                   JSP 内联脚本/JS 文件函数解析
     js-index.js             JS 文件索引与全工程回退
     features.js             hover/definition/completion/...

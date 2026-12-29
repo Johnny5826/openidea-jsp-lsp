@@ -10,6 +10,7 @@ A local, dependency-free Node.js language server for `.jsp`, `.jspf`, `.tag` and
 - JSTL `fn:` functions and `c:forEach` element types.
 - JSP includes, taglibs, `tagdir` tags and `jsp:useBean` navigation.
 - JavaScript functions in inline `<script>`, referenced `<script src="...">` files, `on*` event attributes (`onclick`, `onLoad`, ...) and `href="javascript:..."`: hover, definition, completion and signature help. `<%=basePath%>` script paths and legacy `WebRoot` projects resolve against the web root; duplicate global functions prefer the last-loaded definition.
+- CSS classes in HTML `class="..."` attributes: hover and Go to Definition navigate to `.class` selectors in the page's `<style>` blocks, linked/imported local stylesheets, or the project-wide CSS index. Stylesheet paths may use `<%=basePath%>` / `${pageContext.request.contextPath}`, `/`-rooted and relative forms.
 - External Java sources from Maven `*-sources.jar` and the JDK `src.zip`.
 - Completion, signature help, document symbols, document links, folding, diagnostics and workspace symbols.
 
@@ -48,6 +49,7 @@ The scripts copy the server to a stable user directory and, on Windows, write a 
 - `${fn:substring(order.createdAt, 0, 10)}` → JSTL function signature and source.
 - `<c:forEach items="${list}" var="item">${item.name}</c:forEach>` → element type of `item`.
 - `calculateTotal()` in a JSP `<script>` → definition in the referenced JS file.
+- `<div class="bg-blue weui-header">` → hover shows the CSS rule; Ctrl+B / Ctrl+click goes to `.bg-blue` / `.weui-header` in the linked stylesheet.
 
 ## Why not a regular `.oiplugin`?
 

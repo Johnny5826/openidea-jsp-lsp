@@ -150,6 +150,23 @@ async function run() {
     }
   }
 
+  const classIdx = text.indexOf('class="container');
+  if (classIdx >= 0) {
+    const cssPos = lm.positionAt(classIdx + 'class="container'.length - 1);
+    console.log('\n--- CSS class hover/definition (div.container) ---');
+    const cssHover = await client.request('textDocument/hover', { textDocument: { uri }, position: cssPos });
+    console.log(cssHover && cssHover.contents ? cssHover.contents.value : '(none)');
+    const cssDef = await client.request('textDocument/definition', { textDocument: { uri }, position: cssPos });
+    console.log(JSON.stringify(cssDef));
+    if (!cssDef || !cssDef[0] || !String(cssDef[0].uri).endsWith('/css/site.css')) {
+      throw new Error('CSS class definition did not resolve to css/site.css');
+    }
+    const cssLinks = await client.request('textDocument/documentLink', { textDocument: { uri } });
+    const cssLink = (cssLinks || []).find(l => String(l.target).endsWith('/css/site.css') && l.range.start.line === cssPos.line);
+    if (!cssLink) throw new Error('CSS class document link not found');
+    console.log('CSS class link:', JSON.stringify(cssLink));
+  }
+
   client.close();
 }
 
