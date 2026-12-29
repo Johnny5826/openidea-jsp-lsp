@@ -10,6 +10,7 @@ A local, dependency-free Node.js language server for `.jsp`, `.jspf`, `.tag` and
 - JSTL `fn:` functions and `c:forEach` element types.
 - JSP includes, taglibs, `tagdir` tags and `jsp:useBean` navigation.
 - JavaScript functions in inline `<script>`, referenced `<script src="...">` files, `on*` event attributes (`onclick`, `onLoad`, ...) and `href="javascript:..."`: hover, definition, completion and signature help. `<%=basePath%>` script paths and legacy `WebRoot` projects resolve against the web root; duplicate global functions prefer the last-loaded definition.
+- CSS classes in HTML `class="..."` attributes: hover and Go to Definition navigate to `.class` selectors in the page's `<style>` blocks, linked/imported local stylesheets, or the project-wide CSS index. Stylesheet paths may use `<%=basePath%>` / `${pageContext.request.contextPath}`, `/`-rooted and relative forms.
 - External Java sources from Maven `*-sources.jar` and the JDK `src.zip`.
 - Classpath bytecode without sources, discovered in this order (first FQN wins): explicit classpath (`--classpath`, `JSPLSP_CLASSPATH`, `initializationOptions.classpath`) → web root `WEB-INF/classes` and `WEB-INF/lib/*.jar` → build / IDE metadata (`pom.xml` dependencies from the Maven local repository, Eclipse `.classpath`, IntelliJ `.iml` + `.idea/libraries`, Ant `build.xml` filesets / pathelements / `javac destdir`) → a bounded workspace `*.jar` scan (`--no-classpath-scan` disables it) → JDK (`jmods` on 9+, `rt.jar` on 8). Generic signatures, supertypes and implicit objects like `request` are parsed from bytecode. Hover shows the signature; definition opens a read-only `Name.class` signature view, or the real source when a `*-sources.jar` sits next to the jar.
 - The Maven local repository follows OpenIDEA's project Maven settings: `--maven-repo` / `MAVEN_REPO` → `<root>/.openidea/settings.toml` `[languages.java.maven]` (`localRepository`, or `userSettings` settings.xml `<localRepository>`, or `home/conf/settings.xml`) → `<root>/.mvn/maven.config` (`-Dmaven.repo.local=` or `-s <settings.xml>`) → global OpenIDEA settings (`~/.openidea/config/settings.toml` on the server, `~/.config/ai.l0ng.openidea/settings.toml` / `%APPDATA%\ai.l0ng.openidea\settings.toml` on the desktop, or `$OPENIDEA_CONFIG_DIR`) → `~/.m2/settings.xml` → `~/.m2/repository`. Gradle dependencies are not resolved automatically; pass `--classpath`.
@@ -50,6 +51,7 @@ The scripts copy the server to a stable user directory and, on Windows, write a 
 - `${fn:substring(order.createdAt, 0, 10)}` → JSTL function signature and source.
 - `<c:forEach items="${list}" var="item">${item.name}</c:forEach>` → element type of `item`.
 - `calculateTotal()` in a JSP `<script>` → definition in the referenced JS file.
+- `<div class="bg-blue weui-header">` → hover shows the CSS rule; Ctrl+B / Ctrl+click goes to `.bg-blue` / `.weui-header` in the linked stylesheet.
 
 ## Why not a regular `.oiplugin`?
 

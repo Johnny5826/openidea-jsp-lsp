@@ -9,7 +9,7 @@ const { Workspace } = require('./lib/workspace');
 const { uriToPath, pathToUri } = require('./lib/text');
 const features = require('./lib/features');
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 
 function parseArgs(argv) {
   const opts = { stdio: true };
@@ -216,6 +216,7 @@ function main() {
       if (!p) continue;
       if (/\.java$/i.test(p)) workspace.updateJavaFile(p, c.type);
       else if (/\.(jsp|jspf|tag|tagx)$/i.test(p)) workspace.invalidateAnalyses();
+      else if (/\.(css|scss|less|sass)$/i.test(p)) workspace.invalidateCss(p);
     }
   });
 
