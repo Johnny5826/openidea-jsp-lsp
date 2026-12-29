@@ -223,7 +223,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\install\uninstall.ps1 -RemoveSer
 openidea-jsp-lsp/
   README.md                 本文件
   docs/
-    RELEASE-NOTES-0.3.0.md  本版本发行说明
+    RELEASE-NOTES-0.3.1.md  本版本发行说明
+    RELEASE-NOTES-0.3.0.md  历史版本发行说明
     RELEASE-NOTES-0.2.0.md  历史版本发行说明
     DISTRIBUTION.md         分发方式与让别人使用的方案
   server.js                 LSP 入口（stdio）
