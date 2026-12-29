@@ -26,6 +26,12 @@ const {
 } = require('../lib/classpath');
 const { resolveMavenRepo, pomDependencyJars, parsePom } = require('../lib/maven');
 
+// GitHub-hosted runners preset MAVEN_REPO / M2_REPO. They take precedence over
+// project settings in resolveMavenRepo, so clear them to keep these tests
+// deterministic on every machine.
+delete process.env.MAVEN_REPO;
+delete process.env.M2_REPO;
+
 const fixtures = path.join(__dirname, 'fixtures', 'classpath');
 const webapp = path.join(fixtures, 'WebApp');
 const m2 = path.join(fixtures, 'm2');
