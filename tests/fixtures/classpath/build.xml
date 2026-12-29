@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<project name="fixture" default="compile">
+  <property name="lib.dir" location="antlib"/>
+  <path id="cp">
+    <fileset dir="${lib.dir}">
+      <include name="**/*.jar"/>
+    </fileset>
+  </path>
+</project>

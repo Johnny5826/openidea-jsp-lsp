@@ -3,3 +3,5 @@
 *.js text eol=lf
 server.js text eol=lf
 *.ps1 text eol=crlf
+*.class binary
+*.jar binary
