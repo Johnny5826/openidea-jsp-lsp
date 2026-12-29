@@ -15,7 +15,7 @@ $LogFile = Join-Path $InstallRoot 'jsp-lsp.log'
 
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
-$Version = '0.3.1'
+$Version = '0.4.0'
 $Stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 
 if ($TargetDir -like '*\ai.l0ng.openidea\tools\*') {
